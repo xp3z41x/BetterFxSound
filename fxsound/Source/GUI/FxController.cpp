@@ -3458,10 +3458,12 @@ String FxController::getDelayCalibrationError()
 	return String(audio_passthru_->getDelayCalibrationError().c_str());
 }
 
-String FxController::applyDelayCalibrationResults(bool* applied)
+String FxController::applyDelayCalibrationResults(bool* applied, String* warnings)
 {
 	if (applied != nullptr)
 		*applied = false;
+	if (warnings != nullptr)
+		warnings->clear();
 
 	if (audio_passthru_ == nullptr)
 		return {};
@@ -3675,23 +3677,31 @@ String FxController::applyDelayCalibrationResults(bool* applied)
 	if (applied != nullptr)
 		*applied = true;
 
-	String summary = TRANS("Delays set:") + " " + lines.joinIntoString(", ") + ".";
+	// BetterFxSound: the warnings, apart from the delays set (see warnings in FxController.h).
+	String warning_text;
 	if (not_heard.size() > 0)
-		summary += " " + TRANS("Not heard clearly, left unchanged:") + " " + not_heard.joinIntoString(", ") + ".";
+		warning_text += " " + TRANS("Not heard clearly, left unchanged:") + " " + not_heard.joinIntoString(", ") + ".";
 	if (not_heard_moved.size() > 0)
-		summary += " " + TRANS("Not heard clearly, moved with the others:") + " " + not_heard_moved.joinIntoString(", ") + ".";
+		warning_text += " " + TRANS("Not heard clearly, moved with the others:") + " " + not_heard_moved.joinIntoString(", ") + ".";
 	if (not_opened.size() > 0)
-		summary += " " + TRANS("Could not be opened (in use by another app?), not measured:") + " " + not_opened.joinIntoString(", ") + ".";
+		warning_text += " " + TRANS("Could not be opened (in use by another app?), not measured:") + " " + not_opened.joinIntoString(", ") + ".";
 	if (not_opened_moved.size() > 0)
-		summary += " " + TRANS("Could not be opened (in use by another app?), moved with the others:") + " " + not_opened_moved.joinIntoString(", ") + ".";
+		warning_text += " " + TRANS("Could not be opened (in use by another app?), moved with the others:") + " " + not_opened_moved.joinIntoString(", ") + ".";
 	if (not_connected.size() > 0)
-		summary += " " + TRANS("Not connected, not measured:") + " " + not_connected.joinIntoString(", ") + ".";
+		warning_text += " " + TRANS("Not connected, not measured:") + " " + not_connected.joinIntoString(", ") + ".";
 	if (not_connected_moved.size() > 0)
-		summary += " " + TRANS("Not connected, moved with the others:") + " " + not_connected_moved.joinIntoString(", ") + ".";
+		warning_text += " " + TRANS("Not connected, moved with the others:") + " " + not_connected_moved.joinIntoString(", ") + ".";
 	if (previous_total_unknown)
-		summary += " " + TRANS("The outputs measured were not in step before, so the ones not measured may now be out of step with them. Synchronize again with every output connected and audible.");
+		warning_text += " " + TRANS("The outputs measured were not in step before, so the ones not measured may now be out of step with them. Synchronize again with every output connected and audible.");
 	if (clamped)
-		summary += " " + TRANS("Some devices differ by more than the maximum delay.");
+		warning_text += " " + TRANS("Some devices differ by more than the maximum delay.");
+	warning_text = warning_text.trim();
+	if (warnings != nullptr)
+		*warnings = warning_text;
+
+	String summary = TRANS("Delays set:") + " " + lines.joinIntoString(", ") + ".";
+	if (warning_text.isNotEmpty())
+		summary += " " + warning_text;
 	return summary;
 }
 

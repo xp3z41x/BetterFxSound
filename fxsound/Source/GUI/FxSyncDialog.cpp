@@ -30,7 +30,7 @@ FxSyncDialog::FxSyncDialog(Component* owner, std::function<void()> on_applied)
 	content_.start_button_.onClick = [this]() { start(); };
 	content_.cancel_button_.onClick = [this]() { cancel(); };
 
-	loadMicrophones();
+	loadMicrophones(true);
 	setContent(&content_);
 
 	if (owner != nullptr && owner->isShowing())
@@ -41,7 +41,7 @@ FxSyncDialog::FxSyncDialog(Component* owner, std::function<void()> on_applied)
 	toFront(true);
 	setAlwaysOnTop(true);
 
-	// Also watches the owner while idle (see closeButtonPressed()).
+	// Also watches the owner and lists the microphones again while idle.
 	startTimer(POLL_MS);
 }
 
@@ -53,45 +53,53 @@ FxSyncDialog::~FxSyncDialog()
 		FxController::getInstance().cancelDelayCalibration();
 }
 
-void FxSyncDialog::loadMicrophones()
+void FxSyncDialog::loadMicrophones(bool initial)
 {
 	auto& controller = FxController::getInstance();
 	String default_id;
 	auto microphones = controller.getMicrophones(&default_id);
-	const auto last_id = controller.getSyncMicrophoneId();
 
-	content_.microphones_.clear(NotificationType::dontSendNotification);
-	microphone_ids_.clear();
-
-	int selected = 0;
-	int default_item = 0;
+	StringArray ids;
+	StringArray names;
 	for (const auto& microphone : microphones)
 	{
-		const String id(microphone.id.c_str());
-		microphone_ids_.add(id);
-		const int item = microphone_ids_.size();
-		content_.microphones_.addItem(String(microphone.name.c_str()), item);
-		if (id == last_id)
-			selected = item;
-		if (id == default_id)
-			default_item = item;
+		ids.add(String(microphone.id.c_str()));
+		names.add(String(microphone.name.c_str()));
 	}
+	if (!initial && ids == microphone_ids_ && names == microphone_names_)
+		return;
 
-	if (microphone_ids_.isEmpty())
+	// Kept: the microphone selected now if it is still there; first: the last one chosen, or the Windows default one.
+	String preferred;
+	const int current = content_.microphones_.getSelectedId() - 1;
+	if (!initial && current >= 0 && current < microphone_ids_.size())
+		preferred = microphone_ids_[current];
+	if (!ids.contains(preferred))
+		preferred = controller.getSyncMicrophoneId();
+	if (!ids.contains(preferred))
+		preferred = default_id;
+
+	microphone_ids_ = ids;
+	microphone_names_ = names;
+	content_.microphones_.clear(NotificationType::dontSendNotification);
+	for (int i = 0; i < ids.size(); i++)
+		content_.microphones_.addItem(names[i], i + 1);
+
+	if (ids.isEmpty())
 	{
 		content_.microphones_.setEnabled(false);
 		content_.start_button_.setEnabled(false);
+		no_microphone_ = true;
 		showError(TRANS("No microphone found"));
 		return;
 	}
 
-	// The last microphone chosen, or the Windows default one if it is gone.
-	if (selected == 0)
-		selected = default_item != 0 ? default_item : 1;
-	content_.microphones_.setSelectedId(selected, NotificationType::dontSendNotification);
+	const int index = ids.indexOf(preferred);
+	content_.microphones_.setSelectedId(index >= 0 ? index + 1 : 1, NotificationType::dontSendNotification);
 	content_.microphones_.setEnabled(true);
 	content_.start_button_.setEnabled(true);
-	showError({});
+	if (no_microphone_ || initial)
+		showError({});
 }
 
 void FxSyncDialog::start()
@@ -102,6 +110,8 @@ void FxSyncDialog::start()
 	const int index = content_.microphones_.getSelectedId() - 1;
 	if (index < 0 || index >= microphone_ids_.size())
 		return;
+
+	content_.cancel_button_.setButtonText(TRANS("Cancel"));
 
 	if (!FxController::getInstance().startDelayCalibration(microphone_ids_[index]))
 	{
@@ -140,31 +150,53 @@ void FxSyncDialog::close()
 void FxSyncDialog::setMeasuring(bool measuring)
 {
 	measuring_ = measuring;
+	refresh_ticks_ = 0;
 
 	content_.start_button_.setVisible(!measuring);
 	content_.microphones_.setEnabled(!measuring && !microphone_ids_.isEmpty());
-	content_.progress_bar_.setVisible(measuring);
-	content_.resized();
+	content_.setMeasuring(measuring);
+	setContent(&content_);
 }
 
 void FxSyncDialog::showError(const String& error)
 {
-	content_.error_.setText(error, NotificationType::dontSendNotification);
-	content_.error_.setVisible(error.isNotEmpty());
-	content_.resized();
+	no_microphone_ = no_microphone_ && error.isNotEmpty();
+	content_.setError(error);
+	// The window takes its size from its content.
+	setContent(&content_);
+}
+
+bool FxSyncDialog::ownerAttached() const
+{
+	// Like isShowing(), without its minimised check: Win+D or Win+M must not stop a measurement.
+	for (const Component* component = owner_.getComponent(); component != nullptr; component = component->getParentComponent())
+	{
+		if (!component->isVisible())
+			return false;
+		if (component->getParentComponent() == nullptr)
+			return component->isOnDesktop();
+	}
+	return false;
 }
 
 void FxSyncDialog::timerCallback()
 {
 	// The main window was hidden or switched to the Lite view.
-	if (owner_ == nullptr || !owner_->isShowing())
+	if (!ownerAttached())
 	{
 		close();
 		return;
 	}
 
 	if (!measuring_)
+	{
+		if (++refresh_ticks_ >= REFRESH_TICKS && !content_.microphones_.isPopupActive())
+		{
+			refresh_ticks_ = 0;
+			loadMicrophones(false);
+		}
 		return;
+	}
 
 	auto& controller = FxController::getInstance();
 	int progress = 0;
@@ -181,12 +213,20 @@ void FxSyncDialog::timerCallback()
 	if (state == 2)
 	{
 		bool applied = false;
-		const auto summary = controller.applyDelayCalibrationResults(&applied);
+		String warnings;
+		const auto summary = controller.applyDelayCalibrationResults(&applied, &warnings);
 		if (applied)
 		{
 			if (on_applied_)
 				on_applied_();
-			close();
+			if (warnings.isEmpty())
+			{
+				close();
+				return;
+			}
+			// The delays are set, but some outputs were not measured or a delay was capped: say so.
+			content_.cancel_button_.setButtonText(TRANS("Close"));
+			showError(warnings);
 			return;
 		}
 		showError(summary);
@@ -222,31 +262,61 @@ void FxSyncDialog::closeButtonPressed()
 //==============================================================================
 FxSyncDialog::Content::Content() : progress_bar_(progress_), start_button_(TRANS("Start")), cancel_button_(TRANS("Cancel"))
 {
-	auto& theme = dynamic_cast<FxTheme&>(LookAndFeel::getDefaultLookAndFeel());
-
 	microphones_.setWantsKeyboardFocus(true);
 
 	progress_bar_.setPercentageDisplay(false);
 	progress_bar_.setColour(ProgressBar::ColourIds::backgroundColourId, Colour(FXCOLOR(DefaultFill)).withAlpha(1.0f));
 	progress_bar_.setColour(ProgressBar::ColourIds::foregroundColourId, Colour(FXCOLOR(HighlightedFill)).withAlpha(1.0f));
 
-	error_.setFont(theme.getNormalFont());
-	error_.setColour(Label::ColourIds::textColourId, Colour(FXCOLOR(DefaultText)).withAlpha(1.0f));
-	error_.setJustificationType(Justification::topLeft);
-	error_.setMinimumHorizontalScale(1.0f);
-	error_.setBorderSize(BorderSize<int>(0));
-	error_.setInterceptsMouseClicks(false, false);
-
 	start_button_.setMouseCursor(MouseCursor::PointingHandCursor);
 	cancel_button_.setMouseCursor(MouseCursor::PointingHandCursor);
 
 	addAndMakeVisible(microphones_);
 	addChildComponent(progress_bar_);
-	addChildComponent(error_);
 	addAndMakeVisible(start_button_);
 	addAndMakeVisible(cancel_button_);
 
-	setSize(WIDTH, HEIGHT);
+	updateSize();
+}
+
+void FxSyncDialog::Content::setError(const String& error)
+{
+	error_ = error;
+	error_height_ = 0;
+	error_layout_ = TextLayout();
+
+	if (error_.isNotEmpty())
+	{
+		auto& theme = dynamic_cast<FxTheme&>(LookAndFeel::getDefaultLookAndFeel());
+
+		// Wrapped on words to the dialog's width; the dialog grows to its height, so nothing is cut off.
+		AttributedString text;
+		text.setText(error_);
+		text.setFont(theme.getNormalFont());
+		text.setColour(Colour(FXCOLOR(DefaultText)).withAlpha(1.0f));
+		text.setJustification(Justification::topLeft);
+		text.setWordWrap(AttributedString::WordWrap::byWord);
+		error_layout_.createLayout(text, (float)(WIDTH - 2 * MARGIN));
+		error_height_ = (int)std::ceil(error_layout_.getHeight());
+	}
+
+	updateSize();
+	repaint();
+}
+
+void FxSyncDialog::Content::setMeasuring(bool measuring)
+{
+	measuring_ = measuring;
+	progress_bar_.setVisible(measuring);
+	updateSize();
+	repaint();
+}
+
+void FxSyncDialog::Content::updateSize()
+{
+	const int middle = jmax(MIN_MIDDLE_HEIGHT, measuring_ ? PROGRESS_HEIGHT : error_height_);
+	setSize(WIDTH, MARGIN + COMBO_HEIGHT + GAP + middle + GAP + BUTTON_HEIGHT + MARGIN);
+	resized();
 }
 
 void FxSyncDialog::Content::resized()
@@ -261,7 +331,12 @@ void FxSyncDialog::Content::resized()
 	start_button_.setBounds(buttons.removeFromRight(BUTTON_WIDTH));
 
 	// The progress bar (while measuring) and the error (otherwise) share the space between them.
-	bounds.reduce(0, 8);
-	progress_bar_.setBounds(bounds.withSizeKeepingCentre(bounds.getWidth(), PROGRESS_HEIGHT));
-	error_.setBounds(bounds);
+	middle_ = bounds.reduced(0, GAP);
+	progress_bar_.setBounds(middle_.withSizeKeepingCentre(middle_.getWidth(), PROGRESS_HEIGHT));
+}
+
+void FxSyncDialog::Content::paint(Graphics& g)
+{
+	if (!measuring_ && error_height_ > 0)
+		error_layout_.draw(g, middle_.toFloat());
 }

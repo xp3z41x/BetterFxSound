@@ -18,8 +18,8 @@ needs to change the contract, it asks the orchestrator first.
    Windows volume and mute. The communications default is moved to the virtual device while
    it is an enabled output (and given back on disable or hand-back), but an app set to play
    to a specific device (its own device setting, a browser's `setSinkId`) is not followed:
-   changing other apps' per-app volumes would outlive a crash, since Windows keeps them. The
-   point such apps at FxSound instead.
+   changing other apps' per-app volumes would outlive a crash, since Windows keeps them.
+   Point such apps at FxSound instead.
 2. **No "main output" in the UI or in the model.** Every output has a checkbox and can be
    disabled. Internally the engine still has a **carrier**: one enabled output on the original
    low-latency path (`SND_DEVICES_TARGETED_REAL_PLAYBACK`). The other enabled outputs go

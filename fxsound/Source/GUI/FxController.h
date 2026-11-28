@@ -193,7 +193,8 @@ public:
 	String getDelayCalibrationInterruption();
 	// Turns the measured latencies into delays, saves and applies them. Returns a summary for the user.
 	// BetterFxSound: applied (if given) is set to whether any delay was set; when it is false the summary says why.
-	String applyDelayCalibrationResults(bool* applied = nullptr);
+	// warnings (if given) gets the part of the summary about outputs not measured or delays capped, empty if none.
+	String applyDelayCalibrationResults(bool* applied = nullptr, String* warnings = nullptr);
 
 	FxThemeMode getThemeMode();
 	void setThemeMode(FxThemeMode mode);
