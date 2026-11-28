@@ -635,7 +635,7 @@ FxOutputsButton::FxOutputsButton() : Button("outputsButton")
 {
 	setMouseCursor(MouseCursor::PointingHandCursor);
 	setWantsKeyboardFocus(true);
- updateText(): the controller is not initialized yet when the views are built.
+	// Not updateText(): the controller is not initialized yet when the views are built.
 	setButtonText(TRANS("Outputs"));
 }
 
