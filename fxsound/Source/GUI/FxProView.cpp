@@ -142,9 +142,16 @@ void FxProView::outputsChanged()
 
 void FxProView::updateOutputsNotice()
 {
+	// "Playing" means enabled and connected: enabled outputs that are disconnected are silent.
 	auto counts = outputs_grid_.getCounts();
 
-	outputs_title_.setColour(Label::ColourIds::textColourId, Colour(FXCOLOR(HighlightedText)).withAlpha(1.0f));
+	// BetterFxSound: an error with the outputs shows only as the title's colour, with no text. Silence is not one
+	// while the delays are measured (the outputs are soloed in turn).
+	const bool measuring = sync_dialog_ != nullptr && sync_dialog_->isMeasuring();
+	const bool silent = FxOutputsGrid::getSilenceNotice(counts).isNotEmpty() && !measuring;
+	const bool error = silent || output_error_ || counts.failed > 0;
+	outputs_title_.setColour(Label::ColourIds::textColourId,
+		error ? Colour(FXCOLOR(InvalidTextBorder)).withAlpha(1.0f) : Colour(FXCOLOR(HighlightedText)).withAlpha(1.0f));
 
 	if (auto* theme = dynamic_cast<FxTheme*>(&getLookAndFeel()))
 	{
@@ -164,7 +171,7 @@ void FxProView::onSyncClicked()
 	sync_dialog_.reset(new FxSyncDialog(this, [this]() {
 		// The controller also sends OutputListUpdated, refresh now so the new delays show at once.
 		outputs_grid_.refresh();
-	}));
+	}, [this]() { updateOutputsNotice(); }));
 	sync_dialog_->enterModalState(true, nullptr, false);
 }
 

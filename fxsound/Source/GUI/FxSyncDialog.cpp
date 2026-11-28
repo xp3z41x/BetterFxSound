@@ -24,8 +24,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "FxTheme.h"
 
 //==============================================================================
-FxSyncDialog::FxSyncDialog(Component* owner, std::function<void()> on_applied)
-	: FxWindow("Sync"), owner_(owner), on_applied_(std::move(on_applied))
+FxSyncDialog::FxSyncDialog(Component* owner, std::function<void()> on_applied, std::function<void()> on_measuring_changed)
+	: FxWindow("Sync"), owner_(owner), on_applied_(std::move(on_applied)), on_measuring_changed_(std::move(on_measuring_changed))
 {
 	content_.start_button_.onClick = [this]() { start(); };
 	content_.cancel_button_.onClick = [this]() { cancel(); };
@@ -140,6 +140,8 @@ void FxSyncDialog::close()
 	{
 		measuring_ = false;
 		FxController::getInstance().cancelDelayCalibration();
+		if (on_measuring_changed_)
+			on_measuring_changed_();
 	}
 
 	exitModalState(0);
@@ -156,6 +158,9 @@ void FxSyncDialog::setMeasuring(bool measuring)
 	content_.microphones_.setEnabled(!measuring && !microphone_ids_.isEmpty());
 	content_.setMeasuring(measuring);
 	setContent(&content_);
+
+	if (on_measuring_changed_)
+		on_measuring_changed_();
 }
 
 void FxSyncDialog::showError(const String& error)

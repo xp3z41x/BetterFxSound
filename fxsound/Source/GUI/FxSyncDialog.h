@@ -38,8 +38,12 @@ class FxSyncDialog : public FxWindow, private Timer
 {
 public:
 	// owner: the component it is centred over and watched (see above). on_applied: called once new delays are applied.
-	FxSyncDialog(Component* owner, std::function<void()> on_applied);
+	// on_measuring_changed: called when isMeasuring() changes.
+	FxSyncDialog(Component* owner, std::function<void()> on_applied, std::function<void()> on_measuring_changed);
 	~FxSyncDialog();
+
+	// A measurement started here is running (false again as soon as it ends or is cancelled).
+	bool isMeasuring() const { return measuring_; }
 
 	bool keyPressed(const KeyPress& key) override;
 	void closeButtonPressed() override;
@@ -101,6 +105,7 @@ private:
 
 	Component::SafePointer<Component> owner_;
 	std::function<void()> on_applied_;
+	std::function<void()> on_measuring_changed_;
 	StringArray microphone_ids_;	// Item id i + 1 of the combo box
 	StringArray microphone_names_;
 	bool no_microphone_ = false;	// "No microphone found" is the error shown
