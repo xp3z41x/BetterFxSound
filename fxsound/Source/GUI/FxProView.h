@@ -80,7 +80,6 @@ private:
 
 	Component outputs_header_;
 	Label outputs_title_;
-	Label outputs_notice_;
 	TextButton sync_button_;
 	String sync_status_;
 	FxOutputsGrid outputs_grid_;

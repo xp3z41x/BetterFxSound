@@ -157,8 +157,7 @@ private:
 		static constexpr int TICK_AREA = 30;
 
 		void applyTheme();
-		String getSummary() const;
-
+	
 		FxController::OutputState output_;
 		ToggleButton toggle_;
 		DrawableButton gear_button_;
@@ -182,7 +181,7 @@ private:
 };
 
 //==============================================================================
-// Content of the Lite window's outputs popup: a title, the muted notice and a one-column grid.
+// Content of the Lite window's outputs popup: a title and a one-column grid.
 class FxOutputsPopup : public Component
 {
 public:
@@ -198,15 +197,12 @@ public:
 private:
 	static constexpr int MARGIN = 12;
 	static constexpr int TITLE_HEIGHT = 22;
-	static constexpr int NOTICE_HEIGHT = 20;
 	static constexpr int MAX_VISIBLE_ROWS = 6;
 
-	void updateNotice();
 	void updateSize();
 	void applyTheme();
 
 	Label title_;
-	Label notice_;
 	FxOutputsGrid grid_;
 	TooltipWindow tooltip_window_;
 

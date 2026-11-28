@@ -21,12 +21,6 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 namespace
 {
-	// Middle dot separator used in the tile summary line.
-	String getSeparator()
-	{
-		return String(CharPointer_UTF8("  \xc2\xb7  "));
-	}
-
 	Colour getThemeColour(FxColor color, float alpha = 1.0f)
 	{
 		return Colour(FxTheme::getColor(color)).withAlpha(alpha);
@@ -48,7 +42,6 @@ FxOutputSettingsPanel::FxOutputSettingsPanel(const FxController::OutputState& ou
 	setupSlider(volume_slider_, 100.0, 1.0, " %");
 	volume_slider_.setValue(output_.volume_percent, NotificationType::dontSendNotification);
 	volume_slider_.setDoubleClickReturnValue(true, 100.0);
-	volume_slider_.setTooltip(TRANS("Volume of this output, on top of the Windows volume"));
 	// Volume is applied live while dragging so it can be set by ear.
 	volume_slider_.onValueChange = [this]() {
 		output_.volume_percent = static_cast<int>(volume_slider_.getValue());
@@ -63,7 +56,6 @@ FxOutputSettingsPanel::FxOutputSettingsPanel(const FxController::OutputState& ou
 	setupSlider(delay_slider_, 500.0, 1.0, " ms");
 	delay_slider_.setValue(output_.delay_ms, NotificationType::dontSendNotification);
 	delay_slider_.setDoubleClickReturnValue(true, 0.0);
-	delay_slider_.setTooltip(TRANS("Delays this output to line it up with the others"));
 	delay_slider_.onDragEnd = [this]() { saveDelay(); };
 	delay_slider_.onValueChange = [this]() {
 		// Typed values and arrow keys do not produce a drag end, save those right away.
@@ -79,7 +71,6 @@ FxOutputSettingsPanel::FxOutputSettingsPanel(const FxController::OutputState& ou
 	}
 	channel_list_.setSelectedId(static_cast<int>(output_.channel_mode) + 1, NotificationType::dontSendNotification);
 	channel_list_.setMouseCursor(MouseCursor::PointingHandCursor);
-	channel_list_.setTooltip(TRANS("Which channels this device plays"));
 	channel_list_.onChange = [this]() {
 		output_.channel_mode = static_cast<OutputChannelMode>(jlimit(0, 3, channel_list_.getSelectedId() - 1));
 		FxController::getInstance().setOutputChannelMode(output_.id, output_.channel_mode);
@@ -251,7 +242,6 @@ FxOutputsGrid::Tile::Tile() : gear_button_("outputSettingsButton", DrawableButto
 
 	gear_button_.setMouseCursor(MouseCursor::PointingHandCursor);
 	gear_button_.setWantsKeyboardFocus(true);
-	gear_button_.setTooltip(TRANS("Volume, delay and channels of this output"));
 	gear_button_.setTitle(TRANS("Output settings"));
 	gear_button_.onClick = [this]() {
 		if (onGearClicked)
@@ -272,32 +262,9 @@ void FxOutputsGrid::Tile::setOutput(const FxController::OutputState& output)
 	toggle_.setToggleState(output_.enabled, NotificationType::dontSendNotification);
 	toggle_.setTitle(output_.name);
 
-	String tooltip = output_.name;
-	if (!output_.present)
-		tooltip += "\n" + TRANS("Disconnected, this output does not play");
-	else if (output_.failed)
-		tooltip += "\n" + TRANS("FxSound could not open this device, this output does not play. Another app may be using it exclusively. FxSound keeps trying.");
-	// BetterFxSound: an enabled output's device is held at 100% and the Windows volume is applied by FxSound to the
-	// sound it plays. An app set to play straight to this device (its own device setting, or the communications
-	// default when that is not FxSound) bypasses both, so say so where the output is chosen.
-	else if (output_.enabled)
-		tooltip += "\n" + TRANS("Apps set to play straight to this device, instead of to FxSound, are not enhanced and ignore the Windows volume and mute.");
-	toggle_.setTooltip(tooltip);
+	toggle_.setTooltip(output_.name);
 
 	repaint();
-}
-
-String FxOutputsGrid::Tile::getSummary() const
-{
-	if (!output_.present)
-		return TRANS("Disconnected");
-	// BetterFxSound: see FxController::OutputState::failed.
-	if (output_.failed)
-		return TRANS("Could not be opened");
-
-	return String(output_.volume_percent) + " %" + getSeparator()
-		+ String(output_.delay_ms) + " ms" + getSeparator()
-		+ getChannelModeText(output_.channel_mode);
 }
 
 void FxOutputsGrid::Tile::resized()
@@ -335,19 +302,15 @@ void FxOutputsGrid::Tile::paint(Graphics& g)
 		return;
 
 	auto alpha = output_.present ? 1.0f : 0.55f;
-	auto text_bounds = getLocalBounds().withTrimmedLeft(4 + TICK_AREA).withTrimmedRight(GEAR_SIZE + 10).reduced(0, 4);
-	auto name_bounds = text_bounds.removeFromTop(text_bounds.getHeight() / 2 + 2);
+	auto name_bounds = getLocalBounds().withTrimmedLeft(4 + TICK_AREA).withTrimmedRight(GEAR_SIZE + 10).reduced(0, 4);
 
-	g.setColour(output_.enabled ? getThemeColour(FxColor::HighlightedText, alpha) : getThemeColour(FxColor::DefaultText, alpha));
-	g.setFont(theme->getNormalFont().withHeight(14.0f));
-	g.drawFittedText(output_.name, name_bounds, Justification::bottomLeft, 1, 1.0f);
-
-	if (output_.present && !output_.failed)
-		g.setColour(getThemeColour(FxColor::DefaultText, output_.enabled ? 0.85f : 0.6f));
+	// An output whose device could not be opened is drawn in the error colour.
+	if (output_.failed)
+		g.setColour(getThemeColour(FxColor::InvalidTextBorder, alpha));
 	else
-		g.setColour(getThemeColour(FxColor::InvalidTextBorder));
-	g.setFont(theme->getSmallFont().withHeight(12.0f));
-	g.drawFittedText(getSummary(), text_bounds, Justification::topLeft, 1, 1.0f);
+		g.setColour(output_.enabled ? getThemeColour(FxColor::HighlightedText, alpha) : getThemeColour(FxColor::DefaultText, alpha));
+	g.setFont(theme->getNormalFont().withHeight(14.0f));
+	g.drawFittedText(output_.name, name_bounds, Justification::centredLeft, 1, 1.0f);
 }
 
 void FxOutputsGrid::Tile::lookAndFeelChanged()
@@ -595,16 +558,8 @@ void FxOutputsGrid::resized()
 	layoutTiles();
 }
 
-void FxOutputsGrid::paint(Graphics& g)
+void FxOutputsGrid::paint(Graphics&)
 {
-	if (!tiles_.empty())
-		return;
-
-	auto* theme = dynamic_cast<FxTheme*>(&getLookAndFeel());
-	if (theme != nullptr)
-		g.setFont(theme->getSmallFont().withHeight(13.0f));
-	g.setColour(getThemeColour(FxColor::DefaultText, 0.7f));
-	g.drawFittedText(TRANS("No playback devices were found."), getLocalBounds().withHeight(TILE_HEIGHT), Justification::centredLeft, 1);
 }
 
 void FxOutputsGrid::modelChanged(FxModel::Event model_event)
@@ -623,44 +578,23 @@ FxOutputsPopup::FxOutputsPopup() : tooltip_window_(this)
 	title_.setText(TRANS("Outputs"), NotificationType::dontSendNotification);
 	title_.setJustificationType(Justification::centredLeft);
 
-	notice_.setJustificationType(Justification::centredLeft);
-	notice_.setMinimumHorizontalScale(0.8f);
-
 	grid_.setColumns(1);
 	grid_.setMaxVisibleRows(MAX_VISIBLE_ROWS);
 	grid_.onContentChanged = [this]() {
-		updateNotice();
 		updateSize();
 	};
 
 	addAndMakeVisible(title_);
-	addAndMakeVisible(notice_);
 	addAndMakeVisible(grid_);
 
 	applyTheme();
 	grid_.refresh();
-	updateNotice();
 	updateSize();
-}
-
-void FxOutputsPopup::updateNotice()
-{
-	auto silence_notice = FxOutputsGrid::getSilenceNotice(grid_.getCounts());
-	if (silence_notice.isNotEmpty())
-	{
-		notice_.setText(silence_notice, NotificationType::dontSendNotification);
-		notice_.setColour(Label::ColourIds::textColourId, getThemeColour(FxColor::InvalidTextBorder));
-	}
-	else
-	{
-		notice_.setText(TRANS("Tick every device that should play the sound."), NotificationType::dontSendNotification);
-		notice_.setColour(Label::ColourIds::textColourId, getThemeColour(FxColor::DefaultText, 0.7f));
-	}
 }
 
 void FxOutputsPopup::updateSize()
 {
-	auto height = MARGIN + TITLE_HEIGHT + NOTICE_HEIGHT + 6 + grid_.getPreferredHeight() + MARGIN;
+	auto height = MARGIN + TITLE_HEIGHT + 6 + grid_.getPreferredHeight() + MARGIN;
 	if (getWidth() != WIDTH || getHeight() != height)
 		setSize(WIDTH, height);
 	else
@@ -671,7 +605,6 @@ void FxOutputsPopup::resized()
 {
 	auto bounds = getLocalBounds().reduced(MARGIN);
 	title_.setBounds(bounds.removeFromTop(TITLE_HEIGHT));
-	notice_.setBounds(bounds.removeFromTop(NOTICE_HEIGHT));
 	bounds.removeFromTop(6);
 	grid_.setBounds(bounds);
 }
@@ -684,7 +617,6 @@ void FxOutputsPopup::paint(Graphics&)
 void FxOutputsPopup::lookAndFeelChanged()
 {
 	applyTheme();
-	updateNotice();
 }
 
 void FxOutputsPopup::applyTheme()
@@ -693,7 +625,6 @@ void FxOutputsPopup::applyTheme()
 	if (auto* theme = dynamic_cast<FxTheme*>(&getLookAndFeel()))
 	{
 		title_.setFont(theme->getNormalFont());
-		notice_.setFont(theme->getSmallFont().withHeight(12.5f));
 	}
 }
 
@@ -704,8 +635,7 @@ FxOutputsButton::FxOutputsButton() : Button("outputsButton")
 {
 	setMouseCursor(MouseCursor::PointingHandCursor);
 	setWantsKeyboardFocus(true);
-	setTooltip(TRANS("Choose the devices that play the sound"));
-	// Not updateText(): the controller is not initialized yet when the views are built.
+ updateText(): the controller is not initialized yet when the views are built.
 	setButtonText(TRANS("Outputs"));
 }
 
@@ -718,7 +648,6 @@ void FxOutputsButton::updateText()
 		setButtonText(TRANS("Outputs: muted"));
 	else
 		setButtonText(TRANS("Outputs") + " (" + String(counts.playing) + ")");
-	setTooltip(muted_ ? FxOutputsGrid::getSilenceNotice(counts) : TRANS("Choose the devices that play the sound"));
 	repaint();
 }
 

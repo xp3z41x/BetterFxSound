@@ -19,13 +19,13 @@ needs to change the contract, it asks the orchestrator first.
    it is an enabled output (and given back on disable or hand-back), but an app set to play
    to a specific device (its own device setting, a browser's `setSinkId`) is not followed:
    changing other apps' per-app volumes would outlive a crash, since Windows keeps them. The
-   output's tooltip in Settings > Outputs says so; point such apps at FxSound instead.
+   point such apps at FxSound instead.
 2. **No "main output" in the UI or in the model.** Every output has a checkbox and can be
    disabled. Internally the engine still has a **carrier**: one enabled output on the original
    low-latency path (`SND_DEVICES_TARGETED_REAL_PLAYBACK`). The other enabled outputs go
    through `MultiOutputRouter`. When the carrier is disabled or disconnected, the app chooses
    the next carrier among the enabled outputs that are present.
-3. **Zero enabled outputs is allowed and means silence.** The UI shows a short notice.
+3. **Zero enabled outputs is allowed and means silence.**
 4. **Scope of this round:** Pro window grid, Lite window popup, tray menu, CLI and
    `status.json` and fxmcp, the "next output" hotkey, and HDMI failover.
 5. The Settings dialog's "Outputs" pane is removed. Everything it did moves to the main

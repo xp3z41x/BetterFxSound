@@ -32,17 +32,12 @@ FxProView::FxProView() : tool_tip_(this)
 	outputs_title_.setJustificationType(Justification::centredLeft);
 	outputs_title_.setInterceptsMouseClicks(false, false);
 
-	outputs_notice_.setJustificationType(Justification::topLeft);
-	outputs_notice_.setMinimumHorizontalScale(0.6f);
-
 	sync_button_.setButtonText(TRANS("Sync delays with microphone"));
 	sync_button_.setMouseCursor(MouseCursor::PointingHandCursor);
 	sync_button_.setWantsKeyboardFocus(true);
-	sync_button_.setTooltip(TRANS("Plays beeps on each enabled output and sets the delays so they play in time"));
 	sync_button_.onClick = [this]() { onSyncClicked(); };
 
 	outputs_header_.addAndMakeVisible(outputs_title_);
-	outputs_header_.addAndMakeVisible(outputs_notice_);
 	outputs_header_.addAndMakeVisible(sync_button_);
 	outputs_header_.addMouseListener(this, true);
 	addAndMakeVisible(outputs_header_);
@@ -66,8 +61,6 @@ FxProView::FxProView() : tool_tip_(this)
     tool_tip_.setOpaque(false);
 
 	setOpaque(false);
-	// The notice is filled on the first OutputListUpdated: the controller is not initialized
-	// yet when the views are built.
 	setSize(WIDTH, getPreferredHeight());
 }
 
@@ -153,50 +146,15 @@ void FxProView::outputsChanged()
 
 void FxProView::updateOutputsNotice()
 {
-	// "Playing" means enabled and connected: enabled outputs that are disconnected are silent.
+	// The notice labels were removed with the other informational texts of the outputs area. sync_status_
+	// is still set by the sync flow but not displayed here.
 	auto counts = outputs_grid_.getCounts();
-	auto silence_notice = FxOutputsGrid::getSilenceNotice(counts);
 
-	auto error_colour = Colour(FXCOLOR(InvalidTextBorder)).withAlpha(1.0f);
-	auto text_colour = Colour(FXCOLOR(DefaultText)).withAlpha(1.0f);
-
-	String notice;
-	Colour colour = text_colour;
-	if (silence_notice.isNotEmpty() && !isTimerRunning())
-	{
-		notice = silence_notice;
-		colour = error_colour;
-	}
-	else if (output_error_)
-	{
-		notice = TRANS("FxSound can't play through one of the outputs. Point here for help.");
-		colour = error_colour;
-	}
-	else if (sync_status_.isNotEmpty())
-	{
-		notice = sync_status_;
-	}
-	else if (counts.failed > 0)
-	{
-		// BetterFxSound: an enabled output the engine could not open (its tile says which).
-		notice = FxOutputsGrid::getFailedNotice(counts.failed);
-		colour = error_colour;
-	}
-	else
-	{
-		notice = TRANS("%1 of %2 outputs playing").replace("%1", String(counts.playing)).replace("%2", String(counts.total));
-		colour = text_colour.withAlpha(0.7f);
-	}
-
-	outputs_notice_.setText(notice, NotificationType::dontSendNotification);
-	outputs_notice_.setTooltip(notice);
-	outputs_notice_.setColour(Label::ColourIds::textColourId, colour);
 	outputs_title_.setColour(Label::ColourIds::textColourId, Colour(FXCOLOR(HighlightedText)).withAlpha(1.0f));
 
 	if (auto* theme = dynamic_cast<FxTheme*>(&getLookAndFeel()))
 	{
 		outputs_title_.setFont(theme->getNormalFont());
-		outputs_notice_.setFont(theme->getSmallFont().withHeight(12.5f));
 	}
 
 	sync_button_.setButtonText(isTimerRunning() ? TRANS("Cancel sync") : TRANS("Sync delays with microphone"));
@@ -273,14 +231,12 @@ void FxProView::resized()
 {
     preset_list_.setBounds(PRESET_LIST_X, LIST_Y, LIST_WIDTH, LIST_HEIGHT);
 
-	// Outputs header in the place of the old output dropdown: title and notice on the left,
-	// sync button on the right.
+	// Outputs header in the place of the old output dropdown: title on the left, sync button on the right.
 	outputs_header_.setBounds(OUTPUTS_HEADER_X, LIST_Y - 4, LIST_WIDTH, LIST_HEIGHT + 8);
 	auto header_bounds = outputs_header_.getLocalBounds();
 	sync_button_.setBounds(header_bounds.removeFromRight(SYNC_BUTTON_WIDTH).withSizeKeepingCentre(SYNC_BUTTON_WIDTH, SYNC_BUTTON_HEIGHT));
 	header_bounds.removeFromRight(10);
 	outputs_title_.setBounds(header_bounds.removeFromTop(20));
-	outputs_notice_.setBounds(header_bounds);
 
 	auto grid_y = LIST_Y + LIST_HEIGHT + 12;
 	outputs_grid_.setBounds(GRID_X, grid_y, GRID_WIDTH, outputs_grid_.getPreferredHeight());
