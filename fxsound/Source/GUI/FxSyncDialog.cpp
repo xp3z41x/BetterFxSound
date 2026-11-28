@@ -34,7 +34,7 @@ FxSyncDialog::FxSyncDialog(Component* owner, std::function<void()> on_applied)
 	setContent(&content_);
 
 	if (owner != nullptr && owner->isShowing())
-		centreAroundComponent(owner, getWidth(), getHeight());
+		setCentrePosition(owner->getScreenBounds().getCentre());	// A window: its position is on the screen
 	else
 		centreWithSize(getWidth(), getHeight());
 	addToDesktop(0);
