@@ -93,6 +93,8 @@ namespace
 	// property key definition has to be linked in.
 	const PROPERTYKEY kContainerIdKey = { { 0x8c7ed206, 0x3f8a, 0x4827, { 0xb3, 0xab, 0xae, 0x9e, 0x1f, 0xae, 0xfc, 0x6c } }, 2 };
 	const PROPERTYKEY kFormFactorKey = { { 0x1da5d803, 0xd492, 0x4edd, { 0x8c, 0x23, 0xe0, 0xc0, 0xff, 0xee, 0x7f, 0x0e } }, 0 };
+	// BetterFxSound: PKEY_Device_FriendlyName, for the list of microphones.
+	const PROPERTYKEY kFriendlyNameKey = { { 0xa45c254e, 0xdf1c, 0x4efd, { 0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0 } }, 14 };
 	// Every built-in device of the computer is in this container; no container reads as all zeros.
 	const GUID kComputerContainerId = { 0x00000000, 0x0000, 0x0000, { 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff } };
 	const GUID kNoContainerId = { 0x00000000, 0x0000, 0x0000, { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 } };
@@ -114,6 +116,49 @@ namespace
 		PropVariantClear(&value);
 		props->Release();
 		return read;
+	}
+
+	std::wstring readFriendlyName(IMMDevice* device)
+	{
+		IPropertyStore* props = nullptr;
+		if (device == nullptr || FAILED(device->OpenPropertyStore(STGM_READ, &props)) || props == nullptr)
+			return std::wstring();
+
+		std::wstring name;
+		PROPVARIANT value;
+		PropVariantInit(&value);
+		if (SUCCEEDED(props->GetValue(kFriendlyNameKey, &value)) && value.vt == VT_LPWSTR && value.pwszVal != nullptr)
+			name = value.pwszVal;
+		PropVariantClear(&value);
+		props->Release();
+		return name;
+	}
+
+	std::wstring readId(IMMDevice* device)
+	{
+		LPWSTR id = nullptr;
+		if (device == nullptr || FAILED(device->GetId(&id)) || id == nullptr)
+			return std::wstring();
+		std::wstring result(id);
+		CoTaskMemFree(id);
+		return result;
+	}
+
+	// BetterFxSound: true when the endpoint is an active capture endpoint (GetDevice() also returns endpoints that are
+	// unplugged, disabled or not present, and render ones).
+	bool isActiveMicrophone(IMMDevice* device)
+	{
+		DWORD state = 0;
+		if (device == nullptr || FAILED(device->GetState(&state)) || state != DEVICE_STATE_ACTIVE)
+			return false;
+
+		IMMEndpoint* endpoint = nullptr;
+		if (FAILED(device->QueryInterface(__uuidof(IMMEndpoint), (void**)&endpoint)) || endpoint == nullptr)
+			return false;
+		EDataFlow flow = eRender;
+		const bool capture = SUCCEEDED(endpoint->GetDataFlow(&flow)) && flow == eCapture;
+		endpoint->Release();
+		return capture;
 	}
 
 	bool isHeadsetMicrophone(IMMDevice* device)
@@ -224,7 +269,8 @@ namespace
 		}
 
 		// Returns an empty string on success, otherwise what went wrong.
-		std::wstring open(const std::wstring& virtual_device_id, const std::vector<std::wstring>& output_ids)
+		// BetterFxSound: microphone_id empty: the Windows default microphone.
+		std::wstring open(const std::wstring& virtual_device_id, const std::wstring& microphone_id, const std::vector<std::wstring>& output_ids)
 		{
 			IMMDeviceEnumerator* enumerator = nullptr;
 			if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), NULL, CLSCTX_ALL, __uuidof(IMMDeviceEnumerator), (void**)&enumerator)))
@@ -236,10 +282,13 @@ namespace
 
 			if (FAILED(enumerator->GetDevice(virtual_device_id.c_str(), &render_device)))
 				error = L"The FxSound audio device was not found.";
-			else if (FAILED(enumerator->GetDefaultAudioEndpoint(eCapture, eConsole, &capture_device)))
-				error = L"No microphone was found. Connect one and set it as the default recording device in Windows.";
+			else if (microphone_id.empty() && FAILED(enumerator->GetDefaultAudioEndpoint(eCapture, eConsole, &capture_device)))
+				error = L"No microphone was found. Connect one, then synchronize again.";
+			// BetterFxSound: the chosen microphone, never another one in its place.
+			else if (!microphone_id.empty() && (FAILED(enumerator->GetDevice(microphone_id.c_str(), &capture_device)) || !isActiveMicrophone(capture_device)))
+				error = L"The chosen microphone is not available. Connect it or choose another one, then synchronize again.";
 			else if (microphoneIsPartOfOutput(enumerator, capture_device, output_ids))
-				error = L"The default microphone is part of headphones that are being synchronized. Set another microphone as the default recording device in Windows, then synchronize again.";
+				error = L"This microphone is part of headphones that are being synchronized. Choose another microphone, then synchronize again.";
 
 			safeRelease(enumerator);
 
@@ -598,7 +647,7 @@ bool DelayCalibration::streamsInterrupted()
 	return !detached_ && stream_generation_ != nullptr && stream_generation_->load() != start_generation_;
 }
 
-bool DelayCalibration::start(const std::wstring& virtual_device_id, const std::vector<Target>& targets, SoloFunction solo,
+bool DelayCalibration::start(const std::wstring& virtual_device_id, const std::wstring& microphone_id, const std::vector<Target>& targets, SoloFunction solo,
 	AlignFunction align, AlignPendingFunction align_pending, const std::wstring& no_targets_error, const std::atomic<unsigned int>* stream_generation,
 	unsigned int start_generation)
 {
@@ -616,6 +665,7 @@ bool DelayCalibration::start(const std::wstring& virtual_device_id, const std::v
 	}
 
 	virtual_device_id_ = virtual_device_id;
+	microphone_id_ = microphone_id;
 	targets_ = targets;
 	solo_ = solo;
 	align_ = align;
@@ -648,6 +698,59 @@ bool DelayCalibration::start(const std::wstring& virtual_device_id, const std::v
 		return false;
 	}
 	return true;
+}
+
+std::vector<CaptureDevice> DelayCalibration::listMicrophones(std::wstring* default_id)
+{
+	std::vector<CaptureDevice> devices;
+	if (default_id != nullptr)
+		default_id->clear();
+
+	// COM is initialised here unless the thread already did it (any apartment works for the device enumerator).
+	const HRESULT init = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+	const bool uninitialize = SUCCEEDED(init);
+
+	IMMDeviceEnumerator* enumerator = nullptr;
+	if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), NULL, CLSCTX_ALL, __uuidof(IMMDeviceEnumerator), (void**)&enumerator)) && enumerator != nullptr)
+	{
+		IMMDeviceCollection* collection = nullptr;
+		UINT count = 0;
+		if (SUCCEEDED(enumerator->EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE, &collection)) && collection != nullptr &&
+			SUCCEEDED(collection->GetCount(&count)))
+		{
+			for (UINT i = 0; i < count; i++)
+			{
+				IMMDevice* device = nullptr;
+				if (FAILED(collection->Item(i, &device)) || device == nullptr)
+					continue;
+				CaptureDevice entry;
+				entry.id = readId(device);
+				entry.name = readFriendlyName(device);
+				device->Release();
+				if (entry.id.empty())
+					continue;
+				if (entry.name.empty())
+					entry.name = entry.id;
+				devices.push_back(entry);
+			}
+		}
+		safeRelease(collection);
+
+		if (default_id != nullptr)
+		{
+			IMMDevice* device = nullptr;
+			if (SUCCEEDED(enumerator->GetDefaultAudioEndpoint(eCapture, eConsole, &device)) && device != nullptr)
+			{
+				*default_id = readId(device);
+				device->Release();
+			}
+		}
+	}
+	safeRelease(enumerator);
+
+	if (uninitialize)
+		CoUninitialize();
+	return devices;
 }
 
 bool DelayCalibration::holdsOutputs() const
@@ -798,7 +901,7 @@ void DelayCalibration::run()
 			for (const auto& target : targets_)
 				output_ids.push_back(target.device_id);
 
-			error = streams.open(virtual_device_id_, output_ids);
+			error = streams.open(virtual_device_id_, microphone_id_, output_ids);
 			if (!error.empty())
 				return Recorded::Error;
 
@@ -926,7 +1029,7 @@ void DelayCalibration::run()
 		level = (std::max)(level, static_cast<double>(std::fabs(sample)));
 	if (level < 1e-4)
 	{
-		fail(L"The microphone recorded only silence. Check that it is on, not muted and set as the default recording device.");
+		fail(L"The microphone recorded only silence. Check that it is on and not muted, or choose another one.");
 		return;
 	}
 

@@ -130,6 +130,12 @@ struct DelayCalibrationResult {
 	double confidence = 0.0;	// Correlation peak / RMS, higher is better
 };
 
+// BetterFxSound: an active microphone (capture endpoint), for choosing the one the delay measurement records with.
+struct CaptureDevice {
+	std::wstring id;	// Endpoint ID string
+	std::wstring name;	// Friendly name, ie "Microphone (USB Audio)"
+};
+
 class AudioPassthruCallback
 {
 public:
@@ -187,18 +193,24 @@ public:
 	EngineStatus getEngineStatus();
 
 	// BetterFxSound: measures the delay of every enabled output that is present (the carrier
-	// only if it is enabled) with the default microphone. Runs in the background; poll
+	// only if it is enabled) with the microphone microphone_id (empty: the Windows default
+	// one). A microphone that is not connected, or is part of headphones being measured, makes it
+	// fail at once (getDelayCalibrationError()), without falling back to another. Runs in the background; poll
 	// getDelayCalibrationState(). State: 0 idle (also after a cancel), 1 running, 2 done, 3 failed.
 	// Results have one entry per measured output, keyed by device_id, in no particular order.
 	// BetterFxSound: an output whose device could not be opened is not measured; it has an entry with unavailable set.
 	// With nothing to measure (no output turned on, or none of them connected), or when the test
 	// sound could not be heard (FxSound not playing, Windows volume muted) the measurement fails at
 	// once and getDelayCalibrationError() says why. A carrier switch while it runs makes it fail too.
-	bool startDelayCalibration();
+	bool startDelayCalibration(const std::wstring& microphone_id = std::wstring());
 	void cancelDelayCalibration();
 	int getDelayCalibrationState(int* progress_percent);
 	std::vector<DelayCalibrationResult> getDelayCalibrationResults();
 	std::wstring getDelayCalibrationError();
+	// BetterFxSound: the active microphones, in Windows' order, and in default_id (if given) the id of the Windows
+	// default one (empty if there is none). UI thread: it uses COM (initialised here if the thread has not done it),
+	// never the audio threads.
+	static std::vector<CaptureDevice> getCaptureDevices(std::wstring* default_id = nullptr);
 
 private:
 	AudioPassthruPrivate *data_;

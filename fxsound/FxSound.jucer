@@ -141,6 +141,10 @@
                 file="Source/GUI/FxOutputsGrid.cpp"/>
           <FILE id="pW3kQd" name="FxOutputsGrid.h" compile="0" resource="0"
                 file="Source/GUI/FxOutputsGrid.h"/>
+          <FILE id="sYnCdC" name="FxSyncDialog.cpp" compile="1" resource="0"
+                file="Source/GUI/FxSyncDialog.cpp"/>
+          <FILE id="sYnCdH" name="FxSyncDialog.h" compile="0" resource="0"
+                file="Source/GUI/FxSyncDialog.h"/>
           <FILE id="m61HtG" name="FxAudioSlider.cpp" compile="1" resource="0"
                 file="Source/GUI/FxAudioSlider.cpp"/>
           <FILE id="QluxCZ" name="FxAudioSlider.h" compile="0" resource="0" file="Source/GUI/FxAudioSlider.h"/>

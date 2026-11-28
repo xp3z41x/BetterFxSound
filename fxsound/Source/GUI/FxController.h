@@ -178,8 +178,13 @@ public:
 	// Returns false if no present output has this id.
 	bool enableOnlyOutput(const String& id);
 
-	// BetterFxSound: automatic delay sync with the microphone.
-	bool startDelayCalibration();
+	// BetterFxSound: automatic delay sync with the microphone. microphone_id is the capture endpoint to record with
+	// (empty: the Windows default one); a non-empty one is remembered as the last chosen (getSyncMicrophoneId()).
+	bool startDelayCalibration(const String& microphone_id = {});
+	// BetterFxSound: the active microphones, and in default_id the Windows default one's id (empty if none).
+	std::vector<CaptureDevice> getMicrophones(String* default_id);
+	// BetterFxSound: the microphone last chosen for the sync, empty if none was.
+	String getSyncMicrophoneId();
 	void cancelDelayCalibration();
 	int getDelayCalibrationState(int* progress_percent); // 0 idle, 1 running, 2 done, 3 failed
 	String getDelayCalibrationError();
@@ -187,7 +192,8 @@ public:
 	// not. The engine then reports it as cancelled (state 0).
 	String getDelayCalibrationInterruption();
 	// Turns the measured latencies into delays, saves and applies them. Returns a summary for the user.
-	String applyDelayCalibrationResults();
+	// BetterFxSound: applied (if given) is set to whether any delay was set; when it is false the summary says why.
+	String applyDelayCalibrationResults(bool* applied = nullptr);
 
 	FxThemeMode getThemeMode();
 	void setThemeMode(FxThemeMode mode);

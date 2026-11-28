@@ -3336,8 +3336,11 @@ static constexpr double MAIN_DELAY_FRAMES = 65536.0;
 static constexpr double MAIN_DELAY_OFFSET_RESERVE_MS = 200.0;
 
 // Message thread, with lock_ not held by the caller.
-bool FxController::startDelayCalibration()
+bool FxController::startDelayCalibration(const String& microphone_id)
 {
+	if (microphone_id.isNotEmpty())
+		settings_.setString("sync_microphone", microphone_id);
+
 	// BetterFxSound: the outputs still queued for the engine reach it first, so the delays recorded below are the
 	// ones it measures with (it applies them before the measurement starts).
 	flushOutputsToEngine();
@@ -3396,7 +3399,21 @@ bool FxController::startDelayCalibration()
 		calibration_carrier_delay_ms_ = carrier_delay != calibration_delays_.end() ? jmin((double)jlimit(0, 500, carrier_delay->second), carrier_delay_cap_ms) : 0.0;
 	}
 
-	return audio_passthru_->startDelayCalibration();
+	return audio_passthru_->startDelayCalibration(microphone_id.toWideCharPointer());
+}
+
+std::vector<CaptureDevice> FxController::getMicrophones(String* default_id)
+{
+	std::wstring windows_default;
+	auto microphones = AudioPassthru::getCaptureDevices(&windows_default);
+	if (default_id != nullptr)
+		*default_id = String(windows_default.c_str());
+	return microphones;
+}
+
+String FxController::getSyncMicrophoneId()
+{
+	return settings_.getString("sync_microphone");
 }
 
 void FxController::cancelDelayCalibration()
@@ -3441,8 +3458,11 @@ String FxController::getDelayCalibrationError()
 	return String(audio_passthru_->getDelayCalibrationError().c_str());
 }
 
-String FxController::applyDelayCalibrationResults()
+String FxController::applyDelayCalibrationResults(bool* applied)
 {
+	if (applied != nullptr)
+		*applied = false;
+
 	if (audio_passthru_ == nullptr)
 		return {};
 
@@ -3652,6 +3672,8 @@ String FxController::applyDelayCalibrationResults()
 	saveOutputSettings();
 	pushOutputsToEngine();
 	notifyOutputsChanged();
+	if (applied != nullptr)
+		*applied = true;
 
 	String summary = TRANS("Delays set:") + " " + lines.joinIntoString(", ") + ".";
 	if (not_heard.size() > 0)

@@ -1927,13 +1927,13 @@ void AudioPassthruPrivate::applyMainDelay(float* buffer, UINT32 frames, UINT32 c
 /*
 * FUNCTION: startDelayCalibration()
 * DESCRIPTION: BetterFxSound. Starts measuring the delay of every enabled output that is present with the
-* microphone: the carrier if it is enabled, and every output currently playing through the router (those are
+* microphone microphone_id (empty: the Windows default one): the carrier if it is enabled, and every output currently playing through the router (those are
 * already limited to enabled, present devices). With nothing to measure it fails at once, with an error that
 * says whether no output is turned on or none of those turned on is connected. It also fails at once when the
 * sweeps could not be heard (processing stopped or muted, Windows volume muted or at 0) or a carrier switch is
 * pending. A carrier switch while it runs aborts it (applyAdditionalOutputs()).
 */
-bool AudioPassthruPrivate::startDelayCalibration()
+bool AudioPassthruPrivate::startDelayCalibration(const std::wstring& microphone_id)
 {
 	int i_resultFlag;
 	wchar_t wcp_targeted_guid[PT_MAX_GENERIC_STRLEN];
@@ -2051,7 +2051,7 @@ bool AudioPassthruPrivate::startDelayCalibration()
 	// solo_ and multi_output_ are declared before calibration_, which ~AudioPassthruPrivate() shuts down first.
 	std::atomic<int>* solo = &solo_;
 	MultiOutputRouter* router = &multi_output_;
-	if (!calibration_->start(std::wstring(wcp_dfx_guid), targets, [solo](int index) { solo->store(index, std::memory_order_relaxed); },
+	if (!calibration_->start(std::wstring(wcp_dfx_guid), microphone_id, targets, [solo](int index) { solo->store(index, std::memory_order_relaxed); },
 		[router]() { router->requestExactAlignment(); }, [router]() { return router->exactAlignmentPending(); },
 		no_targets_error, &stream_generation_, stream_generation))
 		return false;

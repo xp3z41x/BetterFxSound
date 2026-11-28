@@ -64,7 +64,7 @@ public:
 	std::wstring getFailedCarrierId();
 	void restoreDefaultPlaybackDevice();
 	void setOutputs(const std::vector<OutputConfig>& outputs);
-	bool startDelayCalibration();
+	bool startDelayCalibration(const std::wstring& microphone_id);
 	void cancelDelayCalibration();
 	int getDelayCalibrationState(int* progress_percent);
 	std::vector<DelayCalibrationResult> getDelayCalibrationResults();

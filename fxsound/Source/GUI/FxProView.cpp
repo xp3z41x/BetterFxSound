@@ -66,12 +66,8 @@ FxProView::FxProView() : tool_tip_(this)
 
 FxProView::~FxProView()
 {
-	// Closing the window while measuring stops the measurement.
-	if (isTimerRunning())
-	{
-		stopTimer();
-		FxController::getInstance().cancelDelayCalibration();
-	}
+	// Closing the window while measuring stops the measurement (~FxSyncDialog()).
+	sync_dialog_.reset();
 }
 
 void FxProView::startVisualizer()
@@ -146,8 +142,6 @@ void FxProView::outputsChanged()
 
 void FxProView::updateOutputsNotice()
 {
-	// The notice labels were removed with the other informational texts of the outputs area. sync_status_
-	// is still set by the sync flow but not displayed here.
 	auto counts = outputs_grid_.getCounts();
 
 	outputs_title_.setColour(Label::ColourIds::textColourId, Colour(FXCOLOR(HighlightedText)).withAlpha(1.0f));
@@ -157,68 +151,21 @@ void FxProView::updateOutputsNotice()
 		outputs_title_.setFont(theme->getNormalFont());
 	}
 
-	sync_button_.setButtonText(isTimerRunning() ? TRANS("Cancel sync") : TRANS("Sync delays with microphone"));
+	sync_button_.setButtonText(TRANS("Sync delays with microphone"));
 	// Calibration measures the enabled outputs that are connected.
-	sync_button_.setEnabled(isTimerRunning() || counts.playing > 0);
+	sync_button_.setEnabled(counts.playing > 0);
 }
 
 void FxProView::onSyncClicked()
 {
-	auto& controller = FxController::getInstance();
-
-	if (isTimerRunning())
-	{
-		controller.cancelDelayCalibration();
-		return;
-	}
-
-	if (!controller.startDelayCalibration())
-	{
-		sync_status_ = TRANS("Sync could not start. Make sure FxSound is on and at least one output is enabled.");
-		updateOutputsNotice();
-		return;
-	}
-
-	sync_status_ = TRANS("Measuring... Keep the room quiet, the beeps will play on each device in turn.");
-	outputs_grid_.setEnabled(false);
-	startTimer(CALIBRATION_POLL_MS);
-	updateOutputsNotice();
-}
-
-void FxProView::timerCallback()
-{
-	auto& controller = FxController::getInstance();
-	int progress = 0;
-	auto state = controller.getDelayCalibrationState(&progress);
-
-	if (state == 1)
-	{
-		sync_status_ = TRANS("Measuring... Keep the room quiet, the beeps will play on each device in turn.") + " " + String(progress) + "%";
-		updateOutputsNotice();
-		return;
-	}
-
-	stopTimer();
-	outputs_grid_.setEnabled(true);
-
-	if (state == 2)
-	{
-		sync_status_ = controller.applyDelayCalibrationResults();
+	// BetterFxSound: the microphone, the start and the cancel are in the sync dialog, which shows the progress and
+	// errors and closes once the delays are applied. A previous one is closed by now (it is modal).
+	sync_dialog_.reset();
+	sync_dialog_.reset(new FxSyncDialog(this, [this]() {
 		// The controller also sends OutputListUpdated, refresh now so the new delays show at once.
 		outputs_grid_.refresh();
-	}
-	else if (state == 3)
-	{
-		sync_status_ = TRANS("Sync failed:") + " " + controller.getDelayCalibrationError();
-	}
-	else
-	{
-		// BetterFxSound: stopped by FxSound itself (turned off, sleep), not by the user.
-		auto interruption = controller.getDelayCalibrationInterruption();
-		sync_status_ = interruption.isNotEmpty() ? TRANS("Sync failed:") + " " + interruption : TRANS("Sync cancelled.");
-	}
-
-	updateOutputsNotice();
+	}));
+	sync_dialog_->enterModalState(true, nullptr, false);
 }
 
 void FxProView::lookAndFeelChanged()

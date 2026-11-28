@@ -142,9 +142,14 @@ EngineStatus AudioPassthru::getEngineStatus()
 	return data_->getEngineStatus();
 }
 
-bool AudioPassthru::startDelayCalibration()
+bool AudioPassthru::startDelayCalibration(const std::wstring& microphone_id)
 {
-	return data_->startDelayCalibration();
+	return data_->startDelayCalibration(microphone_id);
+}
+
+std::vector<CaptureDevice> AudioPassthru::getCaptureDevices(std::wstring* default_id)
+{
+	return DelayCalibration::listMicrophones(default_id);
 }
 
 void AudioPassthru::cancelDelayCalibration()

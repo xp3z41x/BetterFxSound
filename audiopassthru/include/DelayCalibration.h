@@ -32,7 +32,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "AudioPassthru.h"
 
 /*
- * Measures how long each output takes to be heard, using the default microphone.
+ * Measures how long each output takes to be heard, using a microphone (BetterFxSound: the one the user chose, or the
+ * Windows default one).
  *
  * A short sweep ("chirp") is played into the FxSound virtual device, so it travels the same
  * path as any other sound: capture, DSP, then the outputs. While one output is being measured
@@ -78,7 +79,9 @@ public:
 	// outputs is interrupted (a processing thread ended); if it no longer equals start_generation while the sweeps
 	// play, the measurement fails, as it recorded gaps or partial sweeps. solo, align, align_pending and stream_generation,
 	// and what they use, must outlive the measurement thread, or shutdown() returning false (see there).
-	bool start(const std::wstring& virtual_device_id, const std::vector<Target>& targets, SoloFunction solo,
+	// BetterFxSound: microphone_id is the capture endpoint to record with, empty for the Windows default one. One that
+	// cannot be opened (gone, disabled, not a microphone) makes the measurement fail; there is no fallback to another.
+	bool start(const std::wstring& virtual_device_id, const std::wstring& microphone_id, const std::vector<Target>& targets, SoloFunction solo,
 		AlignFunction align, AlignPendingFunction align_pending, const std::wstring& no_targets_error = std::wstring(),
 		const std::atomic<unsigned int>* stream_generation = nullptr, unsigned int start_generation = 0);
 	void cancel();
@@ -106,6 +109,9 @@ public:
 
 	static constexpr int kSoloNone = INT_MIN;
 
+	// BetterFxSound: see AudioPassthru::getCaptureDevices().
+	static std::vector<CaptureDevice> listMicrophones(std::wstring* default_id);
+
 private:
 	static DWORD WINAPI threadProc(LPVOID param);
 	void run();
@@ -121,6 +127,7 @@ private:
 	bool streamsInterrupted();
 
 	std::wstring virtual_device_id_;
+	std::wstring microphone_id_;	// BetterFxSound: empty for the Windows default microphone
 	std::vector<Target> targets_;
 	SoloFunction solo_;
 	AlignFunction align_;

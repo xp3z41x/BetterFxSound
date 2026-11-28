@@ -309,6 +309,9 @@
     <ClCompile Include="..\Source\GUI\FxOutputsGrid.cpp">
       <Filter>FxSound\Source\GUI\Components</Filter>
     </ClCompile>
+    <ClCompile Include="..\Source\GUI\FxSyncDialog.cpp">
+      <Filter>FxSound\Source\GUI\Components</Filter>
+    </ClCompile>
     <ClCompile Include="..\Source\GUI\FxAudioSlider.cpp">
       <Filter>FxSound\Source\GUI\Components</Filter>
     </ClCompile>
@@ -1704,6 +1707,9 @@
       <Filter>FxSound\Source\GUI\Components</Filter>
     </ClInclude>
     <ClInclude Include="..\Source\GUI\FxOutputsGrid.h">
+      <Filter>FxSound\Source\GUI\Components</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Source\GUI\FxSyncDialog.h">
       <Filter>FxSound\Source\GUI\Components</Filter>
     </ClInclude>
     <ClInclude Include="..\Source\GUI\FxAudioSlider.h">

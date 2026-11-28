@@ -24,11 +24,12 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "FxEqualizer.h"
 #include "FxVisualizer.h"
 #include "FxOutputsGrid.h"
+#include "FxSyncDialog.h"
 
 //==============================================================================
 /*
 */
-class FxProView  : public FxView, private Timer
+class FxProView  : public FxView
 {
 public:
     FxProView();
@@ -43,7 +44,7 @@ public:
 
 private:
 	// BetterFxSound outputs rework: the output dropdown is replaced by an outputs header in the
-	// top right (title, notice, "Sync delays with microphone") and a grid of output tiles under
+	// top right (title, "Sync delays with microphone") and a grid of output tiles under
 	// the preset row. The height grows with the grid: one row of tiles for up to 4 outputs, two
 	// rows for 5 to 8, and the grid scrolls when there are more.
 	static constexpr int WIDTH = 1040;
@@ -60,14 +61,12 @@ private:
 	static constexpr int SECTION_GAP = 16;
 	static constexpr int SYNC_BUTTON_WIDTH = 220;
 	static constexpr int SYNC_BUTTON_HEIGHT = 28;
-	static constexpr int CALIBRATION_POLL_MS = 200;
 
 	int getPreferredHeight();
 	void updateHeight();
 	void outputsChanged() override;
 	void updateOutputsNotice();
 	void onSyncClicked();
-	void timerCallback() override;
 
 	void resized() override;
 	void paint(Graphics& g) override;
@@ -81,7 +80,8 @@ private:
 	Component outputs_header_;
 	Label outputs_title_;
 	TextButton sync_button_;
-	String sync_status_;
+	// BetterFxSound: the microphone sync dialog, kept (hidden) once closed until the next one is opened.
+	std::unique_ptr<FxSyncDialog> sync_dialog_;
 	FxOutputsGrid outputs_grid_;
 
 	FxAudioControls audio_controls_;
